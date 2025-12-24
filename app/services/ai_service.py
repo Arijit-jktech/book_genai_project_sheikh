@@ -1,5 +1,6 @@
 import httpx
 from app.core.config import settings
+from app.core.logging import logger
 from typing import List, Optional
 
 class AIService:
@@ -15,47 +16,74 @@ class AIService:
         
         try:
             async with httpx.AsyncClient() as client:
+                logger.info(f"Generating summary with model {self.model}")
                 response = await client.post(
                     f"{self.base_url}/api/generate",
                     json={
                         "model": self.model,
                         "prompt": prompt,
-                        "stream": False
+                        "stream": False,
+                        "options": {
+                             "num_ctx": 2048,
+                             "temperature": 0.5
+                        }
                     },
-                    timeout=60.0 # Increased timeout for AI generation
+                    timeout=60.0 
                 )
                 response.raise_for_status()
                 result = response.json()
-                return result.get("response", "Summary generation failed.")
+                return result.get("response", "Summary generation failed or returned empty.")
         except httpx.RequestError as e:
-            print(f"Error communicating with AI service: {e}")
+            logger.error(f"Error communicating with AI service: {e}")
             return "Summary generation unavailable (Service Error)."
         except Exception as e:
-             print(f"Unexpected error: {e}")
+             logger.error(f"Unexpected error in generate_summary: {e}")
              return "Summary generation unavailable."
 
     async def get_recommendations(self, preferences: str) -> List[str]:
         """
         Generates book recommendations based on user preferences.
-        Returns a list of book titles/descriptions.
         """
-        prompt = f"Recommend 3 books for a user with the following preferences: {preferences}. Return only the list of books with a short reason, formatted as a numbered list."
+        # Improved prompt for structured output
+        prompt = (
+            f"Recommend 3 books for a user with the following preferences: {preferences}. "
+            "Return ONLY a valid JSON list of strings, where each string is 'Title by Author'. "
+            "Do not include any other text."
+        )
         
         try:
             async with httpx.AsyncClient() as client:
+                logger.info(f"Fetching recommendations for preferences: {preferences}")
                 response = await client.post(
                     f"{self.base_url}/api/generate",
                     json={
                         "model": self.model,
                         "prompt": prompt,
-                        "stream": False
+                        "stream": False,
+                        "format": "json", # Request JSON format from Ollama
+                        "options": {
+                             "temperature": 0.7
+                        }
                     },
                     timeout=60.0
                 )
                 response.raise_for_status()
                 result = response.json()
-                raw_text = result.get("response", "")
-                # Simple split/processing (In a real app, I'd ask for JSON output)
-                return raw_text
+                # Parse JSON if model supports it, otherwise fallback
+                # For Llama3 with format="json", response should be parseable
+                import json
+                try:
+                    raw_text = result.get("response", "")
+                    data = json.loads(raw_text)
+                    if isinstance(data, list):
+                        return data
+                    elif isinstance(data, dict) and "books" in data:
+                        return data["books"]
+                    else:
+                        return [raw_text] # Fallback
+                except json.JSONDecodeError:
+                    return [result.get("response", "No recommendations found.")]
+                    
         except Exception as e:
-            return f"Recommendations unavailable. Error: {str(e)}"
+            logger.error(f"Error in get_recommendations: {e}")
+            return [f"Recommendations unavailable. Error: {str(e)}"]

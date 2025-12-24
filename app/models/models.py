@@ -22,7 +22,7 @@ class Book(Base):
     year_published: Mapped[int] = mapped_column(Integer)
     summary: Mapped[str] = mapped_column(Text, nullable=True)
 
-    reviews = relationship("Review", back_populates="book", cascade="all, delete-orphan")
+    reviews = relationship("Review", back_populates="book", cascade="all, delete-orphan", lazy="selectin")
 
 class Review(Base):
     __tablename__ = "reviews"

@@ -2,7 +2,7 @@ from typing import Any, List, Optional
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.ext.asyncio import AsyncSession
 from app.database import get_db
-from app.schemas.schemas import BookCreate, BookUpdate, BookResponse, BookRecommendationResponse
+from app.schemas.schemas import BookCreate, BookUpdate, BookResponse, BookCreateResponse, BookRecommendationResponse
 from app.services.book_service import BookService
 from app.api import deps
 from app.models.models import User
@@ -22,7 +22,7 @@ async def read_books(
     books = await book_service.get_books(skip=skip, limit=limit)
     return books
 
-@router.post("/", response_model=BookResponse)
+@router.post("/", response_model=BookCreateResponse)
 async def create_book(
     *,
     db: AsyncSession = Depends(get_db),
@@ -34,8 +34,7 @@ async def create_book(
     """
     book_service = BookService(db)
     book = await book_service.create_book(book_in)
-    # Return as dict with explicit empty reviews to avoid async ORM lazy load issues
-    return {**book.__dict__, "reviews": []}
+    return book
 
 @router.get("/{book_id}", response_model=BookResponse)
 async def read_book(

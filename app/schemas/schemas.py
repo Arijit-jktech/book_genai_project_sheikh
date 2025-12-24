@@ -56,6 +56,13 @@ class BookResponse(BookBase):
     class Config:
         from_attributes = True
 
+class BookCreateResponse(BookBase):
+    id: int
+    # No reviews field on creation
+    
+    class Config:
+        from_attributes = True
+
 class BookRecommendationResponse(BaseModel):
     id: int
     title: str

@@ -13,16 +13,22 @@ class UserService:
         result = await self.db.execute(select(User).where(User.username == username))
         return result.scalars().first()
 
-    async def create_user(self, user: UserCreate) -> User:
+    async def create_user(self, user: UserCreate, role: str = "user") -> User:
+        # Note: Caller should check for duplicates before calling this, 
+        # or handle IntegrityError.
         hashed_password = get_password_hash(user.password)
         db_user = User(
             username=user.username,
             hashed_password=hashed_password,
-            role="user" # Default role
+            role=role
         )
         self.db.add(db_user)
-        await self.db.commit()
-        await self.db.refresh(db_user)
+        try:
+            await self.db.commit()
+            await self.db.refresh(db_user)
+        except Exception as e:
+            await self.db.rollback()
+            raise e
         return db_user
 
     async def authenticate_user(self, username: str, password: str) -> Optional[User]:
